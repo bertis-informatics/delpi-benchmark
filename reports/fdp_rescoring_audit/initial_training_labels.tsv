@@ -1,0 +1,5 @@
+fold	q	positive_rows	decoy_rows	all_target_rows	entrapment_positive_rows
+0	0.005	29016	5560	73241	174
+0	0.01	35166	5560	73241	263
+1	0.005	28005	5502	73332	192
+1	0.01	35053	5502	73332	324

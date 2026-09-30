@@ -1,16 +1,13 @@
 import polars as pl
-from pathlib import Path
-from typing import Dict, Any, Union
 
 from delpi.chem.modification import Modification
-from delpi.utils.fdr import calculate_q_value
-from benchmark import PROJECT_DIR
 from benchmark.tools.base import BaseToolReader
 
 
 class AlphaDIAReader(BaseToolReader):
 
-    prot_infer_params = PROJECT_DIR / "benchmark/proteininfer/alphadia_params.yaml"
+    prot_infer_params = None
+    decoy_prefix = "rev_"
 
     @staticmethod
     def get_modified_sequence(seq: str, mod_ids: str, mod_sites: str) -> str:
@@ -27,37 +24,39 @@ class AlphaDIAReader(BaseToolReader):
             seq[pos] += f"(UniMod:{unimod_id})"
         return "".join(seq)
 
-    def read(self) -> pl.DataFrame:
+    def _read(self) -> pl.DataFrame:
 
         seq_df = self.seq_df
         output_dir = self.output_dir
-        # file_path = r"/data1/benchmark/DIA/2022-NeatPlasma/alphadia"
+
+        # refer to https://alphadia.readthedocs.io/en/latest/methods/output-format.html
+        # file_path = r"/data1/benchmark/DIA/2022-NeatPlasma/alphadia/precursors.tsv"
         col_map = {
-            "run": "run",
-            "frame_center": "frame_num",
-            "charge": "precursor_charge",
+            "raw.name": "run_name",
+            "precursor.charge": "precursor_charge",
             "modified_sequence": "modified_sequence",
-            "proteins": "protein_id",
-            "decoy": "is_decoy",
-            "precursor_idx": "precursor_index",
-            "proba": "posterior_error",
-            "score": "score",
+            "pg.proteins": "fasta_id",
+            "pg.name": "protein_group",
+            "precursor.decoy": "is_decoy",
+            "precursor.proba": "posterior_error",
+            "precursor.score": "score",
+            "precursor.qval": "precursor_q_value",
+            "pg.qval": "global_protein_group_q_value",
         }
 
-        dfs = [
-            pl.read_parquet(psm_path)
-            for psm_path in output_dir.glob("quant/**/psm.parquet")
-        ]
-        df = pl.concat(dfs)
+        df = pl.read_parquet(output_dir / "precursors.parquet")
+        num_runs = df["raw.name"].n_unique()
         df = df.with_columns(
-            pl.when(pl.col("mods").is_null())
-            .then(pl.col("sequence"))
+            pl.when(pl.col("precursor.mods").is_null())
+            .then(pl.col("precursor.sequence"))
             .otherwise(
-                pl.struct(["sequence", "mods", "mod_sites"]).map_elements(
+                pl.struct(
+                    ["precursor.sequence", "precursor.mods", "precursor.mod_sites"]
+                ).map_elements(
                     lambda x: self.get_modified_sequence(
-                        x["sequence"],
-                        x["mods"],
-                        x["mod_sites"],
+                        x["precursor.sequence"],
+                        x["precursor.mods"],
+                        x["precursor.mod_sites"],
                     ),
                     return_dtype=pl.String,
                 )
@@ -65,40 +64,26 @@ class AlphaDIAReader(BaseToolReader):
             .alias("modified_sequence")
         )
 
-        df = df.select(list(col_map)).rename(col_map).cast({"is_decoy": pl.Boolean})
+        if num_runs == 1:
+            global_precursor_q_value = pl.col("precursor_q_value").alias(
+                "global_precursor_q_value"
+            )
+            global_peptide_q_value = pl.col("precursor_q_value").alias(
+                "global_peptide_q_value"
+            )
+        else:
+            # AlphaDIA does not provide global_precursor_q_value, so we initialize it as None
+            global_precursor_q_value = pl.lit(None, dtype=pl.Float32).alias(
+                "global_precursor_q_value"
+            )
+            global_peptide_q_value = pl.lit(None, dtype=pl.Float32).alias(
+                "global_peptide_q_value"
+            )
 
-        ## Calculate global precursor q-value
-        pre_df = (
-            df.select(pl.col("precursor_index", "posterior_error", "is_decoy"))
-            .group_by(["precursor_index"])
-            .agg(pl.all().sort_by("posterior_error").first())
-        )
-
-        pre_df = calculate_q_value(
-            pre_df,
-            out_column="global_precursor_q_value",
-            score_column="posterior_error",
-            score_sort_descending=False,
-        )
-
-        pep_df = df.group_by(["modified_sequence"]).agg(
-            pl.col("posterior_error", "is_decoy").sort_by("posterior_error").first()
-        )
-        pep_df = calculate_q_value(
-            pep_df,
-            out_column="global_peptide_q_value",
-            score_column="posterior_error",
-            score_sort_descending=False,
-        )
-
-        df = df.join(
-            pre_df.select(pl.col("precursor_index", "global_precursor_q_value")),
-            on=["precursor_index"],
-            how="left",
-        ).join(
-            pep_df.select(pl.col("modified_sequence", "global_peptide_q_value")),
-            on=["modified_sequence"],
-            how="left",
+        df = (
+            df.rename(col_map)
+            .cast({"is_decoy": pl.Boolean})
+            .with_columns([global_precursor_q_value, global_peptide_q_value])
         )
 
         ## replace protein_id with fasta_id
@@ -118,36 +103,50 @@ class AlphaDIAReader(BaseToolReader):
             return ";".join(fasta_ids)
 
         df = df.with_columns(
-            fasta_id=pl.struct(["protein_id", "is_decoy"]).map_elements(
+            protein_group=pl.struct(["protein_group", "is_decoy"]).map_elements(
                 lambda x: map_fasta_id(
-                    x["protein_id"],
+                    x["protein_group"],
+                    x["is_decoy"],
+                ),
+                return_dtype=pl.String,
+            ),
+        ).with_columns(
+            fasta_id=pl.struct(["fasta_id", "is_decoy"]).map_elements(
+                lambda x: map_fasta_id(
+                    x["fasta_id"],
                     x["is_decoy"],
                 ),
                 return_dtype=pl.String,
             ),
         )
 
-        self.df = df
         return df
+
+    def get_maxlfq_result(self):
+        q_df = (
+            self.df.filter(
+                (pl.col("is_decoy") == False)
+                & (pl.col("global_protein_group_q_value") <= self.q_value_cutoff)
+                & (pl.col("pg.intensity").is_not_null())
+                & (pl.col("pg.intensity").is_not_nan())
+                & (pl.col("pg.intensity") > 0)
+                # & (pl.col("protein_group_q_value") <= self.q_value_cutoff)
+            )
+            .group_by("run_name", "protein_group")
+            .agg(pl.col("pg.intensity").first().alias("abundance"))
+        )
+
+        return q_df
 
 
 def test():
-    from delpi.database.fasta_parser import FastaParser
 
-    fasta_parser = FastaParser(
-        r"/data1/FASTA/2022-02-18-reviewed-UP000005640-UP000000625.fas"
-    )
-    seq_df = fasta_parser.parse()
-    seq_df = seq_df.with_columns(
-        pl.col("fasta_id").str.split("|").list.get(0).alias("db"),
-        pl.col("fasta_id").str.split("|").list.get(1).alias("protein_id"),
-        pl.col("fasta_id").str.split("|").list.get(2).alias("protein_name"),
-    )
+    fasta_file = r"/data1/benchmark/DIA/2023-LFQ/FASTA/Fasta-Merged_MusScereArabIRT-Review_10090-Total_559292-Review_3702-iRT_Fusion-20220302.fasta"
 
-    reader = AlphaDIAReader(r"/data1/benchmark/DIA/2022-NeatPlasma/alphadia", seq_df)
+    reader = AlphaDIAReader(
+        r"/data1/benchmark/DIA/2023-LFQ/alphadia", fasta_file, mbr_enabled=True
+    )
     df = reader.read()
-    df = reader.run_protein_inference()
-    # reader.df = df
     reader.count_protein_groups()
-
+    reader.count_precursors()
     # df.filter(pl.col("global_precursor_q_value") <= 0.01).unique(["modified_sequence", "precursor_charge"]).shape

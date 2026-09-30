@@ -1,18 +1,68 @@
 import polars as pl
-from pathlib import Path
-from typing import Dict, Any, Union
 
-from delpi.chem.modification import Modification
-from delpi.utils.fdr import calculate_q_value
 from benchmark.tools.base import BaseToolReader
-from benchmark import PROJECT_DIR
+from delpi.utils.fdr import calculate_q_value
 
 
 class DIABertReader(BaseToolReader):
 
-    prot_infer_params = PROJECT_DIR / "benchmark/proteininfer/diabert_params.yaml"
+    prot_infer_params = None
 
-    def read(self) -> pl.DataFrame:
+    def _read(self) -> pl.DataFrame:
+
+        df = pl.concat(
+            [
+                pl.read_csv(eval_path)
+                for eval_path in self.output_dir.glob("*/*_precursor.csv")
+            ]
+        )
+        df = df.with_columns(
+            pl.col("PrecursorID").str.head(-1).alias("modified_sequence"),
+            pl.col("PrecursorID").str.tail(1).cast(pl.Int32).alias("precursor_charge"),
+            pl.lit(False, dtype=pl.Boolean).alias("is_decoy"),
+            pl.col("FileName").str.replace_all(".mzML", "").alias("run_name"),
+            pl.lit(0.0, dtype=pl.Float32).alias("global_precursor_q_value"),
+            pl.lit(0.0, dtype=pl.Float32).alias("global_peptide_q_value"),
+            pl.lit(0.0, dtype=pl.Float32).alias("precursor_q_value"),
+            pl.lit(0.0, dtype=pl.Float32).alias("peptide_q_value"),
+        ).rename({"ProteinID": "protein_id", "RT": "rt_in_seconds"})
+
+        prot_df = (
+            pl.concat(
+                [
+                    pl.read_csv(eval_path)
+                    for eval_path in self.output_dir.glob("*/*_protein.csv")
+                ]
+            )
+            .with_columns(
+                pl.lit(0.0, dtype=pl.Float32).alias("global_protein_group_q_value"),
+                pl.lit(0.0, dtype=pl.Float32).alias("protein_group_q_value"),
+            )
+            .rename({"ProteinID": "protein_id"})
+            .with_columns(run_name=pl.col("FileName").str.replace_all(".mzML", ""))
+        )
+        prot_df = prot_df.join(
+            self.seq_df.select(pl.col("protein_id", "fasta_id")),
+            on="protein_id",
+            how="left",
+        )
+
+        df = df.join(
+            prot_df.select(
+                pl.col(
+                    "protein_id",
+                    "fasta_id",
+                    "global_protein_group_q_value",
+                    "protein_group_q_value",
+                )
+            ),
+            on="protein_id",
+            how="left",
+        ).with_columns(pl.col("fasta_id").alias("protein_group"))
+
+        return df
+
+    def __read(self) -> pl.DataFrame:
 
         seq_df = self.seq_df
 
@@ -59,7 +109,7 @@ class DIABertReader(BaseToolReader):
             how="left",
         )
 
-        # single-run: global q-value equals local
+        # single-run: global q-value equals run-specific q-value
         df = df.with_columns(
             global_precursor_q_value=pl.col("precursor_q_value"),
         ).drop(["transition_group_id", "label", "file_name", "iRT", "RT"])
@@ -89,56 +139,15 @@ class DIABertReader(BaseToolReader):
         lib_df.write_parquet(lib_pq)
         return lib_df
 
-    def run_protein_inference(self):
-        # DIA-BERT speclib is built with unique peptide->protein mapping, so we
-        # skip protein inference: every precursor's protein_id is its protein
-        # group directly. Decoys (lib id like "rev_sp|...") don't match seq_df,
-        # so we fall back to the raw protein_id for grouping.
-        df = self.df.with_columns(
-            protein_group=pl.coalesce(pl.col("fasta_id"), pl.col("protein_id")),
-            is_decoy_protein_group=pl.col("is_decoy"),
-        )
-
-        # protein-level q-value: best precursor score per protein_group
-        pg_df = df.group_by("protein_group").agg(
-            pl.col("score").max().alias("score"),
-            pl.col("is_decoy").any().alias("is_decoy"),
-        )
-        pg_df = calculate_q_value(
-            pg_df,
-            score_column="score",
-            score_sort_descending=True,
-            out_column="protein_group_q_value",
-        ).select("protein_group", "protein_group_q_value")
-
-        df = (
-            df.join(pg_df, on="protein_group", how="left")
-            .with_columns(
-                global_protein_group_q_value=pl.col("protein_group_q_value"),
-            )
-            .drop("protein_id")
-        )
-
-        self.df = df
-        return df
-
 
 def test():
-    from delpi.database.fasta_parser import FastaParser
 
-    fasta_parser = FastaParser(
-        # r"/data1/FASTA/Fasta-Merged_MusScereIRT-Review_10090-Total_559292-iRT_Fusion-20211103.fasta"
-        r"/data1/benchmark/DIA/2023-LFQ/FASTA/Fasta-Merged_MusScereArabIRT-Review_10090-Total_559292-Review_3702-iRT_Fusion-20220302.fasta"
+    fasta_file = r"/data1/benchmark/DIA/2023-LFQ/FASTA/Fasta-Merged_MusScereArabIRT-Review_10090-Total_559292-Review_3702-iRT_Fusion-20220302.fasta"
+    reader = DIABertReader(
+        r"/data1/benchmark/DIA/2023-LFQ-single-run/diabert",
+        fasta_file,
+        mbr_enabled=False,
     )
-    seq_df = fasta_parser.parse()
-    seq_df = seq_df.with_columns(
-        pl.col("fasta_id").str.split("|").list.get(0).alias("db"),
-        pl.col("fasta_id").str.split("|").list.get(1).alias("protein_id"),
-        pl.col("fasta_id").str.split("|").list.get(2).alias("protein_name"),
-    )
-
-    reader = DIABertReader(r"/data1/benchmark/DIA/2023-LFQ/diabert", seq_df)
     df = reader.read()
-    df = reader.run_protein_inference()
     reader.count_protein_groups()
     reader.count_precursors()

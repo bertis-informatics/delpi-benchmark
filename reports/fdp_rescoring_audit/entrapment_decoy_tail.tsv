@@ -1,0 +1,7 @@
+score	label	candidate_precursors	at_1pct	score_p90
+logit	arath_target	3135	545	4.93359375
+logit	arath_decoy	3261	225	2.2734375
+logit	all_decoy	8919	714	2.37109375
+score	arath_target	3120	508	3.4523162841796875
+score	arath_decoy	3261	252	2.332681655883789
+score	all_decoy	8928	782	2.449103593826294
