@@ -82,7 +82,7 @@ experiment_settings = {
             {
                 "name": "Student",
                 "tool": "delpi",
-                "output_dir": "delpi",
+                "output_dir": "delpi_student",
             },
         ],
     },

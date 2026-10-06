@@ -10,12 +10,11 @@ from benchmark.venn_diagram import (
 figures_dir = Path("./delpi-benchmark/figures")
 figures_dir.mkdir(exist_ok=True, parents=True)
 
-
 dataset_names = list(experiment_settings)
 
 
 for dataset_name in dataset_names:
-    # dataset_name = dataset_names[1]
+    # dataset_name = dataset_names[-1]
     exp_result = ExperimentResult(dataset_name)
 
     df = exp_result.generate_summary()
@@ -30,7 +29,7 @@ for dataset_name in dataset_names:
     if exp_result.settings["acq_method"] == "DIA":
         if dataset_name == "2023-LFQ-single-run":
             del exp_result._tool_readers["diabert"]
-        else:
+        elif "alphadia" in exp_result._tool_readers:
             del exp_result._tool_readers["alphadia"]
     else:
         if "diann-2.6.0" in exp_result._tool_readers:

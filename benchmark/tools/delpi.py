@@ -128,7 +128,7 @@ class DelPiReader(BaseToolReader):
 def test():
 
     reader = DelPiReader(
-        r"/data1/benchmark/DIA/2023-LFQ-single-run/delpi",
+        r"/data1/benchmark/DIA/2023-LFQ-single-run/delpi_student",
         r"/data1/FASTA/Fasta-Merged_MusScereArabIRT-Review_10090-Total_559292-Review_3702-iRT_Fusion-20220302.fasta",
         # r"/data1/benchmark/DDA/CPTAC_COAD/delpi-entrap",
         # r"/data1/FASTA/2026-09-07-reviewed-UP000005640-UP000006548.fasta",

@@ -158,6 +158,27 @@ class ExperimentResult:
             members.list.eval(entrapment_match).list.all().alias("all_entrapment"),
         )
 
+    @staticmethod
+    def _classify_membership(df: pl.DataFrame) -> pl.DataFrame:
+        """Apply the same target-priority rule to precursors and protein groups.
+
+        A discovery with any original-target member is a target, including
+        target/entrapment overlaps. Only exclusively entrapment discoveries
+        count as entrapment; unclassified/other-only discoveries are excluded.
+
+        Wen et al. retain original target peptides when removing overlaps
+        from the foreign entrapment pool and classify mixed protein groups
+        as targets (https://doi.org/10.1038/s41592-025-02719-x, Methods).
+        """
+        return df.with_columns(
+            pl.col("has_target").alias("is_target"),
+            (
+                pl.col("has_entrapment")
+                & ~pl.col("has_target")
+                & ~pl.col("has_other")
+            ).alias("is_entrapment"),
+        ).filter(pl.col("is_target") | pl.col("is_entrapment"))
+
     # ------------------------------------------------------------------
     # Entrapment database-size ratios
     # ------------------------------------------------------------------
@@ -249,24 +270,12 @@ class ExperimentResult:
                 "could not be mapped to sequence_df."
             )
 
-        precursor_space = (
-            mapped_df.group_by("precursor_index")
-            .agg(
+        precursor_space = self._classify_membership(
+            mapped_df.group_by("precursor_index").agg(
                 pl.col("has_target").any().alias("has_target"),
                 pl.col("has_entrapment").any().alias("has_entrapment"),
                 pl.col("has_other").any().alias("has_other"),
             )
-            .with_columns(
-                # A target-entrapment shared precursor is ambiguous
-                # and is excluded from the entrapment experiment.
-                (pl.col("has_target") & ~pl.col("has_entrapment")).alias("is_target"),
-                (
-                    pl.col("has_entrapment")
-                    & ~pl.col("has_target")
-                    & ~pl.col("has_other")
-                ).alias("is_entrapment"),
-            )
-            .filter(pl.col("is_target") | pl.col("is_entrapment"))
         )
 
         n_target_precursors = precursor_space.filter(pl.col("is_target")).height
@@ -293,8 +302,8 @@ class ExperimentResult:
         """
         Construct unique precursor discoveries at global q <= cutoff.
 
-        Target-entrapment shared precursors are excluded because their
-        species origin is ambiguous.
+        Target-entrapment shared precursors count as targets, consistently
+        with protein groups and the precursor database-size ratio.
         """
 
         q_col = "global_precursor_q_value"
@@ -324,18 +333,9 @@ class ExperimentResult:
             .filter(
                 pl.col(q_col).is_not_null() & (pl.col(q_col) <= self.global_q_cutoff)
             )
-            .with_columns(
-                (pl.col("has_target") & ~pl.col("has_entrapment")).alias("is_target"),
-                (
-                    pl.col("has_entrapment")
-                    & ~pl.col("has_target")
-                    & ~pl.col("has_other")
-                ).alias("is_entrapment"),
-            )
-            .filter(pl.col("is_target") | pl.col("is_entrapment"))
         )
 
-        return tmp_df
+        return self._classify_membership(tmp_df)
 
     def _prepare_protein_group_discoveries(
         self,
@@ -366,13 +366,7 @@ class ExperimentResult:
             "protein_group",
         )
 
-        tmp_df = tmp_df.with_columns(
-            # [NOTE] target + entrapment mixed protein groups are target.
-            pl.col("has_target").alias("is_target"),
-            pl.col("all_entrapment").alias("is_entrapment"),
-        ).filter(pl.col("is_target") | pl.col("is_entrapment"))
-
-        return tmp_df
+        return self._classify_membership(tmp_df)
 
     # ------------------------------------------------------------------
     # FDP calculation
@@ -396,6 +390,11 @@ class ExperimentResult:
         return fdp_lower, fdp_combined
 
     def generate_summary(self) -> pl.DataFrame:
+        """Report non-decoy discoveries and FDPs at the configured q cutoff.
+
+        Each total is target + entrapment, matching the corresponding FDP
+        denominator. Other/unclassified discoveries are not in these totals.
+        """
 
         ratios = self.estimate_entrapment_ratio()
         rows = []
@@ -413,7 +412,7 @@ class ExperimentResult:
             )
             row.update(
                 {
-                    # Recommended sensitivity count
+                    "total_precursors": n_target + n_entrapment,
                     "target_precursors": n_target,
                     "entrapment_precursors": n_entrapment,
                     "FDP_lb": fdp_lb * 100 if fdp_lb is not None else None,
@@ -432,6 +431,7 @@ class ExperimentResult:
             )
             row.update(
                 {
+                    "total_protein_groups": n_target + n_entrapment,
                     "target_protein_groups": n_target,
                     "entrapment_protein_groups": n_entrapment,
                     "FDP_lb_pg": fdp_lb * 100 if fdp_lb is not None else None,
