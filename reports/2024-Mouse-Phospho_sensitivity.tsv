@@ -1,0 +1,3 @@
+tool	total_precursors	target_precursors	entrapment_precursors	FDP_lb	FDP_comb	total_protein_groups	target_protein_groups	entrapment_protein_groups	FDP_lb_pg	FDP_comb_pg
+diann-2.6.0	64278	63831	447	0.695416783347335	2.525669011921953	8208	8006	202	2.4610136452241713	8.707527031215152
+delpi	99590	99033	557	0.5592931017170398	2.031284388606572	8446	8222	224	2.6521430262846315	9.383778564916739

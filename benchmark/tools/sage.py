@@ -1,8 +1,6 @@
 import polars as pl
-from pathlib import Path
-from typing import Dict, Any, Union
 
-from benchmark.tools.base import BaseToolReader
+from benchmark.tools.base import BaseToolReader, get_seq_df
 from benchmark import PROJECT_DIR
 from delpi.utils.fdr import calculate_q_value
 
@@ -10,15 +8,17 @@ from delpi.utils.fdr import calculate_q_value
 class SageReader(BaseToolReader):
 
     prot_infer_params = PROJECT_DIR / "benchmark/proteininfer/sage_params.yaml"
+    decoy_prefix = "rev_"
 
-    def read(self) -> pl.DataFrame:
+    def _read(self) -> pl.DataFrame:
 
         col_map = {
+            "filename": "run_name",
             "scannr": "frame_num",
             "charge": "precursor_charge",
             "peptide": "modified_sequence",
             "proteins": "fasta_id",
-            "spectrum_q": "precursor_q_value",
+            "spectrum_q": "psm_q_value",
             "peptide_q": "peptide_q_value",
             "is_decoy": "is_decoy",
             "posterior_error": "posterior_error",
@@ -26,9 +26,37 @@ class SageReader(BaseToolReader):
         }
         file_path = self.output_dir / "results.sage.parquet"
         df = (
-            pl.read_parquet(file_path, columns=list(col_map))
+            pl.read_parquet(file_path)
             .rename(col_map)
             .with_columns(pl.col("posterior_error").exp())
+            .with_columns(pl.col("run_name").str.replace_all(".mzML", ""))
+        )
+
+        dfs = []
+        for run_name, run_df in df.group_by("run_name"):
+            run_name = run_name[0]
+            pre_df = run_df.group_by(["modified_sequence", "precursor_charge"]).agg(
+                pl.col("score", "is_decoy").sort_by("score").last()
+            )
+            pre_df = calculate_q_value(
+                pre_df,
+                out_column="precursor_q_value",
+                score_column="score",
+                score_sort_descending=True,
+            )
+            pre_df = pre_df.select(
+                pl.col(
+                    "modified_sequence",
+                    "precursor_charge",
+                    "precursor_q_value",
+                )
+            ).with_columns(pl.lit(run_name).alias("run_name"))
+            dfs.append(pre_df)
+
+        df = df.join(
+            pl.concat(dfs),
+            on=["run_name", "modified_sequence", "precursor_charge"],
+            how="left",
         )
 
         pre_df = df.group_by(["modified_sequence", "precursor_charge"]).agg(
@@ -55,6 +83,9 @@ class SageReader(BaseToolReader):
             how="left",
         )
 
+        # remove low confidence precursors
+        df = df.filter(pl.col("global_precursor_q_value") <= 0.05)
+
         df = (
             df.with_columns(
                 pl.col("modified_sequence")
@@ -69,26 +100,16 @@ class SageReader(BaseToolReader):
             # .with_columns(proteotypic=~pl.col("fasta_id").str.contains(";"))
             # .select(pl.exclude("is_decoy"))
         )
-        self.df = df
 
         return df
 
 
 def test():
-    from delpi.database.fasta_parser import FastaParser
 
-    fasta_parser = FastaParser(
-        r"/data1/FASTA/2022-02-18-reviewed-UP000005640-UP000000625.fas"
+    fasta_file = r"/data1/FASTA/2026-09-07-reviewed-UP000005640-UP000006548.fasta"
+    reader = SageReader(
+        r"/data1/benchmark/DDA/CPTAC_COAD/sage", fasta_file, mbr_enabled=False
     )
-    seq_df = fasta_parser.parse()
-    seq_df = seq_df.with_columns(
-        pl.col("fasta_id").str.split("|").list.get(0).alias("db"),
-        pl.col("fasta_id").str.split("|").list.get(1).alias("protein_id"),
-        pl.col("fasta_id").str.split("|").list.get(2).alias("protein_name"),
-    )
-
-    reader = SageReader(r"/data1/benchmark/DDA/CPTAC_COAD/sage", seq_df)
     df = reader.read()
-    df = reader.run_protein_inference()
     reader.count_precursors()
     reader.count_protein_groups()

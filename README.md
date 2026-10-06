@@ -1,29 +1,34 @@
 # DelPi Benchmark
 
-Reproducible benchmark analysis for the DelPi (Deep Learning-based Peptide Identification) study. This repository contains all the code and analysis scripts used to evaluate DelPi's performance against other peptide identification tools.
+Reproducible benchmark analysis for the DelPi study. This repository contains all the code and analysis scripts used to evaluate DelPi's performance against other peptide identification tools.
 
 
 ### Tools Compared
 
 | Tool Name | Version | Search Mode | Repository |
 |-----------|---------|-------------|------------|
-| DIA-NN | v1.8.1 | DIA | [github.com/vdemichev/DiaNN](https://github.com/vdemichev/DiaNN) |
-| AlphaDIA | v1.12.1 | DIA | [github.com/MannLabs/alphadia](https://github.com/MannLabs/alphadia) |
+| DIA-NN | v2.6.0 | DIA | [github.com/vdemichev/DiaNN](https://github.com/vdemichev/DiaNN) |
+| AlphaDIA | v2.1.3 | DIA | [github.com/MannLabs/alphadia](https://github.com/MannLabs/alphadia) |
 | DIA-BERT | v1.1 | DIA | [github.com/guomics-lab/DIA-BERT](https://github.com/guomics-lab/DIA-BERT) |
 | MS-GF+ | v2024.03.26 | DDA | [github.com/MSGFPlus/msgfplus](https://github.com/MSGFPlus/msgfplus) |
 | Sage | v0.14.7 | DDA | [github.com/lazear/sage](https://github.com/lazear/sage) |
+| MSFragger-DDA+ | - | DDA | [github.com/Nesvilab/FragPipe](https://github.com/Nesvilab/FragPipe) |
+| CHIMERYS | - | DDA | - |
 | DelPi | - | DIA & DDA | [github.com/bertis-informatics/delpi](https://github.com/bertis-informatics/delpi) |
+
+For the WWA comparison, the MSFragger-DDA+ and CHIMERYS results are reused from Figures 4a and 4b of the [MSFragger-DDA+ study (Nat. Commun., 2025)](https://www.nature.com/articles/s41467-025-58728-z); they were not rerun for this benchmark.
 
 ## Datasets
 
-| Name | Acquisition | Species | Instrument | Repository | Reference |
-|------|-------------|---------|------------|------------|-----------|
-| Dilution series | DIA | Mouse, Yeast | Q Exactive HF | [PXD034709](https://www.ebi.ac.uk/pride/archive/projects/PXD034709) | [Lou et al., Nat. Commun., 2023](https://doi.org/10.1038/s41467-023-39828-0) |
-| Single cell | DIA | Human | Astral | [PXD049412](https://www.ebi.ac.uk/pride/archive/projects/PXD049412) | [Bubis et al., Nat. Methods, 2025](https://doi.org/10.1038/s41592-024-02544-w) |
-| Neat Plasma | DIA | Human | Q Exactive HF-X | [PXD038394](https://www.ebi.ac.uk/pride/archive/projects/PXD038394) | [Scott et al., Nat. Commun., 2023](https://doi.org/10.1038/s41467-023-38488-4) |
-| Phosphoproteomics | DIA | Mouse | Astral | [MSV000093613](https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?task=MSV000093613) | [Lancaster et al., Nat. Commun., 2024](https://doi.org/10.1038/s41467-024-53985-y) |
-| Global proteomics | DDA | Human | Q-Exactive Plus | [PDC000109](https://pdc.cancer.gov/pdc/study/PDC000109) | [Vasaikar et al., Cell, 2019](https://doi.org/10.1016/j.cell.2019.03.030) |
-| Phosphoproteomics (TMT-labeled) | DDA | Human | Fusion Lumos | [PDC000149](https://pdc.cancer.gov/pdc/study/PDC000149) | [Gillette et al., Cell, 2020](https://doi.org/10.1016/j.cell.2020.06.052) |
+| Name | Acquisition | Species | Entrapment | Instrument | Repository ID | Reference |
+|------|-------------|---------|------------|------------|---------------|-----------|
+| Global proteomics (dilution series) | DIA | Mouse, Yeast | Arabidopsis | Q Exactive HF | [PXD034709](https://www.ebi.ac.uk/pride/archive/projects/PXD034709) | [Lou et al., Nat. Commun., 2023](https://doi.org/10.1038/s41467-023-39828-0) |
+| Single cell | DIA | Human | Arabidopsis | Astral | [PXD049412](https://www.ebi.ac.uk/pride/archive/projects/PXD049412) | [Bubis et al., Nat. Methods, 2025](https://doi.org/10.1038/s41592-024-02544-w) |
+| Neat Plasma | DIA | Human | Arabidopsis | Astral | [PXD060573](https://www.ebi.ac.uk/pride/archive/projects/PXD060573) | [Beijmers et al., J. Proteome Res., 2025](https://pubs.acs.org/jprobs/article/24/6/3074/3760904/Technical-Evaluation-of-Plasma-Proteomics) |
+| Phosphoproteomics | DIA | Mouse | Yeast | Astral | [MSV000093613](https://massive.ucsd.edu/ProteoSAFe/dataset.jsp?task=MSV000093613) | [Lancaster et al., Nat. Commun., 2024](https://doi.org/10.1038/s41467-024-53985-y) |
+| Global proteomics (CPTAC COAD) | DDA | Human | Arabidopsis | Q-Exactive Plus | [PDC000109](https://pdc.cancer.gov/pdc/study/PDC000109) | [Vasaikar et al., Cell, 2019](https://doi.org/10.1016/j.cell.2019.03.030) |
+| TMT Phosphoproteomics (CPTAC-LUAD) | DDA | Human | Arabidopsis | Fusion Lumos | [PDC000149](https://pdc.cancer.gov/pdc/study/PDC000149) | [Gillette et al., Cell, 2020](https://doi.org/10.1016/j.cell.2020.06.052) |
+| Wide window acquisition | DDA | Human | - | Exploris 480 | [PXD037527](https://www.ebi.ac.uk/pride/archive/projects/PXD037527) | [Truong et al., Angew. Chem. Int. Ed. Engl., 2023](https://onlinelibrary.wiley.com/doi/epdf/10.1002/anie.202303415) |
 
 
 ## Setup with Conda
@@ -52,16 +57,19 @@ pip install -e .
 ```
 
 
-## Running Benchmark Analyses
+## Benchmark Analysis Modules
 
+### [`benchmark/benchmark_sensitivity.py`](benchmark/benchmark_sensitivity.py)
 
-Each benchmark script is designed to be run independently. Make sure you have the required data files in the `data/` directory before running analyses.
+Generates per-dataset sensitivity summary TSVs and tool-overlap Venn diagrams, including diagrams at the plain-peptide level. Venn diagrams are generated for configured experiments other than the ablation analysis.
 
-```bash
-# Example: Run label-free quantification benchmark
-python benchmark/generate_benchmark_reports.py
-```
+### [`benchmark/benchmark_lfq.py`](benchmark/benchmark_lfq.py)
 
+Analyzes the 2023-LFQ dilution series. It compares protein-group FDP across mixture ratios and evaluates quantification using replicate CVs, quantifiable protein counts, and relative abundance error against the reference mixture. Results are written as a TSV report and figures.
+
+### [`benchmark/benchmark_wwa.py`](benchmark/benchmark_wwa.py)
+
+Compares per-run peptide identification counts across injection times and isolation windows, then writes per-run and averaged TSV reports. It combines DelPi results with the published CHIMERYS and MSFragger-DDA+ results from Figures 4a and 4b of the [MSFragger-DDA+ study](https://www.nature.com/articles/s41467-025-58728-z) (PXD037527; Truong et al., 2023).
 
 ## Authors
 * Jungkap Park <jungkap.park@bertis.com>

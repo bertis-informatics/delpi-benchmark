@@ -2,20 +2,21 @@ parameters:
   general:
     export: peptides
     fdr: 0.01
-    picker: True
+    picker: False
     xml_parser: openms
   data_restriction:
-    pep_restriction: 0.9
     peptide_length_restriction: 7
-    q_value_restriction: .9
+    pep_restriction: None
+    q_value_restriction: None
     custom_restriction: None
-    max_allowed_alternative_proteins: 50
+    max_allowed_alternative_proteins: 99999
   score:
     protein_score: best_peptide_per_protein
-    psm_score: posterior_error
+    psm_score: protein_infer_score
+    # psm_score: posterior_error
     psm_score_type: multiplicative
   identifiers:
-    decoy_symbol: "rev_"
+    decoy_symbol: "decoy_"
     isoform_symbol: "-"
     reviewed_identifier_symbol: "sp|"
   inference:
@@ -26,6 +27,6 @@ parameters:
     missed_cleavages: 1
   parsimony:
     lp_solver: pulp
-    shared_peptides: all
+    shared_peptides: best
   peptide_centric:
     max_identifiers: 5
