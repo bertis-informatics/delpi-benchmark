@@ -12,9 +12,9 @@ Reproducible benchmark analysis for the DelPi study. This repository contains al
 | DIA-BERT | v1.1 | DIA | [github.com/guomics-lab/DIA-BERT](https://github.com/guomics-lab/DIA-BERT) |
 | MS-GF+ | v2024.03.26 | DDA | [github.com/MSGFPlus/msgfplus](https://github.com/MSGFPlus/msgfplus) |
 | Sage | v0.14.7 | DDA | [github.com/lazear/sage](https://github.com/lazear/sage) |
-| MSFragger-DDA+ | - | DDA | [github.com/Nesvilab/FragPipe](https://github.com/Nesvilab/FragPipe) |
+| MSFragger-DDA+ | v4.1 | DDA | [github.com/Nesvilab/FragPipe](https://github.com/Nesvilab/FragPipe) |
 | CHIMERYS | - | DDA | - |
-| DelPi | - | DIA & DDA | [github.com/bertis-informatics/delpi](https://github.com/bertis-informatics/delpi) |
+| DelPi | v1.1.1 | DIA & DDA | [github.com/bertis-informatics/delpi](https://github.com/bertis-informatics/delpi) |
 
 For the WWA comparison, the MSFragger-DDA+ and CHIMERYS results are reused from Figures 4a and 4b of the [MSFragger-DDA+ study (Nat. Commun., 2025)](https://www.nature.com/articles/s41467-025-58728-z); they were not rerun for this benchmark.
 
