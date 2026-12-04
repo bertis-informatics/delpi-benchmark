@@ -14,7 +14,7 @@ dataset_names = list(experiment_settings)
 
 
 for dataset_name in dataset_names:
-    # dataset_name = dataset_names[-1]
+    # dataset_name = dataset_names[1]
     exp_result = ExperimentResult(dataset_name)
 
     df = exp_result.generate_summary()
@@ -23,7 +23,7 @@ for dataset_name in dataset_names:
         exp_result.reports_dir / f"{dataset_name}_sensitivity.tsv", separator="\t"
     )
 
-    if dataset_name == "Ablation":
+    if dataset_name.startswith("Ablation"):
         continue
 
     if exp_result.settings["acq_method"] == "DIA":

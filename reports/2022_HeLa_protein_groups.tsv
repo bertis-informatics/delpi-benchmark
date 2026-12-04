@@ -1,0 +1,4 @@
+tool	target_protein_groups	entrapment_protein_groups	FDP_comb
+DelPi (matched NCE)	6952	45	1.2862655423753038
+MSFragger-DDA+	5656	29	1.0202286719437115
+MSFragger-DDA	4522	16	0.7051564565888057

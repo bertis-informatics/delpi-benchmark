@@ -5,8 +5,8 @@ tool_color_map = {
     "diann-2.6.0": "#E94F37",
     "alphadia": "#F79256",
     "diabert": "#F9C74F",
-    "sage": "#008B8B",
-    "msgf": "#8CC64D",
+    "sage": "#80649C",
+    "msgf": "#B8A6CF",
     "fragpipe": "#6C757D",
     "chimerys": "#B07AA1",
 }
@@ -19,5 +19,5 @@ tool_display_name_map = {
     "sage": "Sage",
     "msgf": "MS-GF+",
     "fragpipe": "MSFragger-DDA+",
-    "chimerys": "CHMERYS",
+    "chimerys": "CHIMERYS",
 }

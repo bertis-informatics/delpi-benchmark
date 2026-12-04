@@ -371,60 +371,61 @@ def compute_lfq_metrics(q_long_df, min_reps=3):
     return counts_df, cv_df, abs_quant_error_df
 
 
-lfq_result = ExperimentResult("2023-LFQ")
-lfq_dfs = dict()
-result_dfs = dict()
+def main():
+    lfq_result = ExperimentResult("2023-LFQ")
+    lfq_dfs = dict()
+    result_dfs = dict()
 
+    for tool_name, tool_reader in lfq_result._tool_readers.items():
+        df = tool_reader.read()
+        result_dfs[tool_name] = df
+        pg_quant_df = tool_reader.get_maxlfq_result()
+        pg_quant_df = pg_quant_df.filter(
+            pl.col("protein_group")
+            .str.split(";")
+            .list.eval(pl.element().str.contains("MOUSE"))
+            .list.all()
+        )
+        lfq_dfs[tool_name] = add_experiment_info(pg_quant_df)
 
-for tool_name, tool_reader in lfq_result._tool_readers.items():
-    df = tool_reader.read()
-    result_dfs[tool_name] = df
-    pg_quant_df = tool_reader.get_maxlfq_result()
-    pg_quant_df = pg_quant_df.filter(
-        pl.col("protein_group")
-        .str.split(";")
-        .list.eval(pl.element().str.contains("MOUSE"))
-        .list.all()
+    protein_group_fdp_df = compute_protein_group_fdp_by_ratio(lfq_result, result_dfs)
+    lfq_result.reports_dir.mkdir(exist_ok=True, parents=True)
+    protein_group_fdp_df.write_csv(
+        lfq_result.reports_dir / "lfq_protein_group_fdp_by_ratio.tsv",
+        separator="\t",
     )
-    lfq_dfs[tool_name] = add_experiment_info(pg_quant_df)
 
+    min_reps = 3
+    cv_results = dict()
+    counts_results = dict()
+    abs_quant_error_results = dict()
+    for tool_name, q_long_df in lfq_dfs.items():
+        # q_long = lfq_dfs["alphadia"]
+        counts_df, cv_df, abs_quant_error_df = compute_lfq_metrics(
+            q_long_df, min_reps=min_reps
+        )
+        counts_results[tool_name] = counts_df
+        cv_results[tool_name] = cv_df
+        abs_quant_error_results[tool_name] = abs_quant_error_df
 
-protein_group_fdp_df = compute_protein_group_fdp_by_ratio(lfq_result, result_dfs)
-lfq_result.reports_dir.mkdir(exist_ok=True, parents=True)
-protein_group_fdp_df.write_csv(
-    lfq_result.reports_dir / "lfq_protein_group_fdp_by_ratio.tsv",
-    separator="\t",
-)
-
-
-min_reps = 3
-cv_results = dict()
-counts_results = dict()
-abs_quant_error_results = dict()
-for tool_name, q_long_df in lfq_dfs.items():
-    # q_long = lfq_dfs["alphadia"]
-    counts_df, cv_df, abs_quant_error_df = compute_lfq_metrics(
-        q_long_df, min_reps=min_reps
+    fig_dir = lfq_result.reports_dir.parent / "figures"
+    fig_dir.mkdir(exist_ok=True, parents=True)
+    plot_cv_boxplot(
+        cv_results,
+        save_path=fig_dir / "lfq_cv_boxplot.png",
+        cv_ylim=(0, 80),
     )
-    counts_results[tool_name] = counts_df
-    cv_results[tool_name] = cv_df
-    abs_quant_error_results[tool_name] = abs_quant_error_df
+    plot_quantifiable_proteins_bar(
+        counts_results,
+        save_path=fig_dir / "lfq_quantifiable_proteins_bar.png",
+        ylim=(0, 8000),
+    )
+    plot_absolute_error_boxplot(
+        abs_quant_error_results,
+        save_path=fig_dir / "lfq_absolute_error_boxplot.png",
+        error_ylim=(0, 250),
+    )
 
 
-fig_dir = lfq_result.reports_dir.parent / "figures"
-fig_dir.mkdir(exist_ok=True, parents=True)
-plot_cv_boxplot(
-    cv_results,
-    save_path=fig_dir / "lfq_cv_boxplot.png",
-    cv_ylim=(0, 80),
-)
-plot_quantifiable_proteins_bar(
-    counts_results,
-    save_path=fig_dir / "lfq_quantifiable_proteins_bar.png",
-    ylim=(0, 8000),
-)
-plot_absolute_error_boxplot(
-    abs_quant_error_results,
-    save_path=fig_dir / "lfq_absolute_error_boxplot.png",
-    error_ylim=(0, 250),
-)
+if __name__ == "__main__":
+    main()

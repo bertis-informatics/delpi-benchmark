@@ -27,6 +27,23 @@ def _default_experiments(acq_method: str):
     return experiments
 
 
+# Ablation: scoring model per training path (name -> output_dir)
+ablation_models = {
+    "Scratch Stage-1": "scratch-stage1",
+    "Scratch Stage-2": "scratch-stage2",
+    "MAE Stage-1": "mae-stage1",
+    "MAE Stage-2": "mae-stage2",
+    "MAE Stage-2 + KD": "mae-stage2-kd",
+}
+
+
+def _ablation_experiments():
+    return [
+        {"name": name, "tool": "delpi", "output_dir": output_dir}
+        for name, output_dir in ablation_models.items()
+    ]
+
+
 experiment_settings = {
     "2023-LFQ": {
         "acq_method": "DIA",
@@ -56,35 +73,25 @@ experiment_settings = {
         ],
         "fasta": "/data1/FASTA/Fasta-Merged_MusScereArabIRT-Review_10090-Total_559292-Review_3702-iRT_Fusion-20220302.fasta",
     },
-    "Ablation": {
+    "Ablation-DDA": {
+        "acq_method": "DDA",
+        "entrapment": "ARATH",
+        "target": "HUMAN",
+        "output_dir": "/data1/benchmark/Ablation/DDA",  # one CPTAC_COAD run
+        "precursor_mz_range": (300, 1800),
+        "MBR": False,
+        "experiments": _ablation_experiments(),
+        "fasta": "/data1/FASTA/2026-09-07-reviewed-UP000005640-UP000006548.fasta",
+    },
+    "Ablation-DIA": {
         "acq_method": "DIA",
         "entrapment": "ARATH",
         "target": ["MOUSE", "YEAST"],
-        "output_dir": "/data1/benchmark/DIA/2023-LFQ-single-run",
+        "output_dir": "/data1/benchmark/Ablation/DIA",  # one 2023-LFQ run
         "precursor_mz_range": (300, 1300),
         "MBR": False,
-        "experiments": [
-            {
-                "name": "No-SSL",
-                "tool": "delpi",
-                "output_dir": "delpi_no_mae_initial",
-            },
-            {
-                "name": "Stage-1",
-                "tool": "delpi",
-                "output_dir": "delpi_initial",
-            },
-            {
-                "name": "Stage-2",
-                "tool": "delpi",
-                "output_dir": "delpi_teacher",
-            },
-            {
-                "name": "Student",
-                "tool": "delpi",
-                "output_dir": "delpi_student",
-            },
-        ],
+        "experiments": _ablation_experiments(),
+        "fasta": "/data1/FASTA/Fasta-Merged_MusScereArabIRT-Review_10090-Total_559292-Review_3702-iRT_Fusion-20220302.fasta",
     },
     "2024-NeatPlasma": {
         "acq_method": "DIA",

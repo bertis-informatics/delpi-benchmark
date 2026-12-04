@@ -146,4 +146,5 @@ classifier_logs/
 .vscode/
 benchmark/figures/
 articles/
+debug/
 bak/

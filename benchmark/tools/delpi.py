@@ -62,6 +62,12 @@ class DelPiReader(BaseToolReader):
             )
         ).with_columns(
             (-pl.col("score").cast(pl.Float64)).alias("protein_infer_score"),
+            # DelPi no longer reports posterior_error; derive it here so
+            # benchmark code can rank DelPi PmSMs like other tools' PEPs
+            # (lower is better). Not a calibrated PEP.
+            (1 - 1 / (1 + (-pl.col("score").cast(pl.Float64)).exp())).alias(
+                "posterior_error"
+            ),
         )
 
         if self.mbr:

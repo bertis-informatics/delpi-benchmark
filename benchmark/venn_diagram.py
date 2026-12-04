@@ -34,6 +34,7 @@ def _draw_and_save_venn(
         if t is not None:
             t.set_fontsize(subset_fontsize)
             t.set_fontweight(fontweight)
+            t.set_color("black")
 
     # Style the set labels (outside, tool names).
     for t in v.set_labels or []:
