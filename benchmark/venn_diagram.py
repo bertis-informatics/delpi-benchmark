@@ -53,8 +53,22 @@ def _resolve_tool_kind(exp_result: ExperimentResult, exp_name: str) -> str:
     return exp_name
 
 
+def _target_sequences(
+    exp_result: ExperimentResult, df: pl.DataFrame, seq_col: str
+) -> set[str]:
+    """Non-decoy sequences that map to at least one target protein.
+
+    Follows the target rule of ExperimentResult: sequences shared between the
+    target and entrapment databases count as targets, whereas entrapment-only
+    and unclassified (e.g. iRT) sequences are excluded.
+    """
+    seq_df = df.filter(~pl.col("is_decoy")).select(seq_col, "fasta_id").unique()
+    seq_df = exp_result._with_membership_columns(seq_df, "fasta_id")
+    return set(seq_df.filter(pl.col("has_target"))[seq_col])
+
+
 def _venn_plain_pep_by_fdr(exp_result, results_dict, fdr_threshold=0.01):
-    """Original FDR-based plain-peptide sets per tool."""
+    """FDR-filtered target plain-peptide sets per tool (entrapment excluded)."""
     out = []
     for tool, df in results_dict.items():
         tool_kind = _resolve_tool_kind(exp_result, tool)
@@ -65,6 +79,7 @@ def _venn_plain_pep_by_fdr(exp_result, results_dict, fdr_threshold=0.01):
             .str.replace_all(r"\([^)]*\)", "")
             .alias("plain_peptide")
         )
+        target_peptides = _target_sequences(exp_result, pep_df, "plain_peptide")
         # if tool_kind.startswith("diann") or tool_kind.startswith("alphadia"):
 
         if exp_result.settings["acq_method"] == "DIA":
@@ -86,12 +101,13 @@ def _venn_plain_pep_by_fdr(exp_result, results_dict, fdr_threshold=0.01):
             pep_df = pep_df.filter(
                 ~pl.col("is_decoy") & (pl.col("global_pep_q_value") <= fdr_threshold)
             )
-        out.append((tool, tool_kind, set(pep_df["plain_peptide"].unique())))
+        # Entrapment is removed after FDR filtering, so q-values are unaffected.
+        out.append((tool, tool_kind, set(pep_df["plain_peptide"]) & target_peptides))
     return out
 
 
 def _venn_precursor_by_fdr(exp_result, results_dict, fdr_threshold=0.01):
-    """Original FDR-based modified-sequence sets per tool."""
+    """FDR-filtered target modified-sequence sets per tool (entrapment excluded)."""
 
     q_val_col = (
         "global_precursor_q_value"
@@ -104,7 +120,10 @@ def _venn_precursor_by_fdr(exp_result, results_dict, fdr_threshold=0.01):
         tool_kind = _resolve_tool_kind(exp_result, tool)
 
         tmp_df = df.filter(~pl.col("is_decoy") & (pl.col(q_val_col) <= fdr_threshold))
-        out.append((tool, tool_kind, set(tmp_df["modified_sequence"].unique())))
+        target_peptides = _target_sequences(exp_result, df, "modified_sequence")
+        out.append(
+            (tool, tool_kind, set(tmp_df["modified_sequence"]) & target_peptides)
+        )
     return out
 
 
